@@ -1,34 +1,71 @@
 # Black Hole Simulation
 
-Real-time WebGL black hole built with [three.js](https://threejs.org) (r187).
+A real-time, ray-traced Schwarzschild black hole in the browser, built with
+[three.js](https://threejs.org) and [Vite](https://vite.dev).
 
 **Live:** https://kaustavray21.github.io/black-hole/
 
+![Black hole](public/og.png)
+
 ## Features
-- Event-horizon shadow and photon ring
-- Screen-space gravitational lensing (the far side of the disk wraps over and under the hole)
-- 30k-particle accretion disk with relativistic Doppler beaming
-- Cycle: disk formation → accretion → ejection
-- Bloom post-processing and a background starfield
-- Orbit / zoom / pan controls (mouse and touch)
 
-## Controls
-| Key | Action |
-| --- | --- |
-| Drag | Orbit |
-| Scroll / pinch | Zoom |
-| Right-drag | Pan |
-| Space | Pause / resume |
-| L | Toggle lensing |
-| B | Toggle bloom |
-| R | Reset camera |
+- **Ray-traced lensing**: every pixel follows a light ray through curved spacetime
+  (Schwarzschild null geodesics), producing the shadow, photon ring and lensed
+  far side of the disk. Background stars are lensed too.
+- **Blackbody gas disk**: Shakura–Sunyaev temperature profile, relativistic
+  Doppler beaming and gravitational redshift.
+- **GPU particles**: 30k–400k particles computed entirely in the vertex shader,
+  running a cycle of disk formation → accretion → **bipolar jets** and an
+  equatorial wind.
+- **Controls**: mass, disk temperature, ring tilt, particle count, bloom,
+  quality presets (with FPS-based auto quality) and camera presets.
+- **Educational overlay**: labels for the shadow, photon ring, event horizon and
+  ISCO, plus a "What am I seeing?" panel.
+- **Capture**: PNG screenshots and WebM/MP4 video recording.
+- Pauses when the tab is hidden; works with mouse and touch.
 
-## Run locally
-ES modules need an HTTP server (opening `index.html` directly won't work):
+Not modelled: black hole spin (Kerr metric). Particles are lensed through a
+single-plane approximation, and particles in front of the hole are not lensed.
+
+## Shortcuts
+
+| Key            | Action                              |
+| -------------- | ----------------------------------- |
+| Drag           | Orbit                               |
+| Scroll / pinch | Zoom                                |
+| Right-drag     | Pan                                 |
+| Space          | Pause / resume                      |
+| L / G / B / H  | Lensing / gas disk / bloom / labels |
+| 1–5            | Camera presets                      |
+| R              | Reset camera                        |
+| S / V          | Screenshot / record video           |
+| ?              | Info panel                          |
+
+## Development
 
 ```bash
-python3 -m http.server 8000
-# open http://localhost:8000
+npm install
+npm run dev        # dev server with hot reload
+npm run build      # production build → dist/
+npm run preview    # serve the build
+npm run lint       # ESLint
+npm run format     # Prettier
 ```
 
-No build step: three.js loads from jsDelivr via an import map in `index.html`.
+Pushing to `main` deploys to GitHub Pages via `.github/workflows/deploy.yml`
+(lint → format check → build → deploy).
+
+## Project layout
+
+```
+src/
+  main.js            UI wiring, keyboard shortcuts
+  app.js             renderer, camera, render pipeline, frame loop
+  raytraceShader.js  geodesic ray tracer + gas disk + composite
+  particleSystem.js  GPU particle cycle (formation, accretion, jets)
+  starfield.js       star cubemap with a Milky Way band
+  annotations.js     SVG labels overlay
+  quality.js         quality presets + FPS auto-adjust
+  recorder.js        screenshot / video capture
+  glsl.js            shared GLSL (hash, noise, blackbody)
+```

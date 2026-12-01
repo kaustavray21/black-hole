@@ -1,45 +1,174 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Real-time WebGL black hole simulation with gravitational lensing, an accretion disk and bloom." />
     <title>Black Hole Simulation</title>
-    <link rel="stylesheet" href="style.css" />
-    <!-- Pinned three.js version served by jsDelivr (Skypack is deprecated). -->
-    <script type="importmap">
-      {
-        "imports": {
-          "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
-          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
-        }
-      }
-    </script>
+    <meta
+      name="description"
+      content="Real-time ray-traced black hole in the browser: Schwarzschild lensing, a blackbody accretion disk, relativistic jets and 100k+ GPU particles."
+    />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Black Hole Simulation" />
+    <meta
+      property="og:description"
+      content="Ray-traced Schwarzschild black hole with gravitational lensing, a blackbody accretion disk and relativistic jets — running live in your browser."
+    />
+    <meta property="og:url" content="https://kaustavray21.github.io/black-hole/" />
+    <meta property="og:image" content="https://kaustavray21.github.io/black-hole/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Black Hole Simulation" />
+    <meta name="twitter:image" content="https://kaustavray21.github.io/black-hole/og.png" />
   </head>
   <body>
-    <canvas id="blackHoleCanvas"></canvas>
+    <canvas id="blackHoleCanvas" aria-label="Black hole simulation"></canvas>
+    <svg id="annotations" class="annotations" aria-hidden="true"></svg>
 
     <header class="hud hud-top">
       <h1>Black Hole</h1>
-      <div class="phase">Phase: <span id="phaseLabel">Forming disk</span></div>
+      <div class="phase">
+        <span id="phaseLabel">Forming disk</span>
+        <div class="progress"><div id="phaseProgress"></div></div>
+      </div>
+      <div class="stats" id="stats">— fps</div>
     </header>
 
-    <div class="hud hud-controls" id="controls">
-      <button id="pauseBtn" title="Pause / resume (Space)">Pause</button>
-      <label class="speed">
-        Speed
-        <input id="speedSlider" type="range" min="0.1" max="4" step="0.1" value="1" />
-        <span id="speedValue">1.0×</span>
-      </label>
-      <button id="lensBtn" class="toggle on" title="Toggle gravitational lensing (L)">Lensing</button>
-      <button id="bloomBtn" class="toggle on" title="Toggle bloom (B)">Bloom</button>
-      <button id="resetBtn" title="Reset camera (R)">Reset view</button>
+    <div class="hud hud-topright">
+      <button id="infoBtn" class="icon-btn" title="What am I seeing? (?)" aria-label="About">
+        ?
+      </button>
+      <button id="settingsBtn" class="icon-btn" title="Settings" aria-label="Settings">⚙</button>
     </div>
+
+    <aside id="settings" class="panel settings" hidden>
+      <h2>Settings</h2>
+      <label class="row">
+        <span>Mass</span>
+        <input id="massSlider" type="range" min="0.5" max="2" step="0.05" value="1" />
+        <output id="massValue">1.00 M</output>
+      </label>
+      <label class="row">
+        <span>Disk temperature</span>
+        <input id="tempSlider" type="range" min="3000" max="20000" step="250" value="9000" />
+        <output id="tempValue">9000 K</output>
+      </label>
+      <label class="row">
+        <span>Second ring tilt</span>
+        <input id="tiltSlider" type="range" min="0" max="90" step="1" value="60" />
+        <output id="tiltValue">60°</output>
+      </label>
+      <label class="row">
+        <span>Bloom</span>
+        <input id="bloomSlider" type="range" min="0" max="2" step="0.05" value="0.7" />
+        <output id="bloomValue">0.70</output>
+      </label>
+      <label class="row">
+        <span>Particles</span>
+        <select id="countSelect">
+          <option value="30000">30k</option>
+          <option value="100000">100k</option>
+          <option value="200000">200k</option>
+          <option value="400000">400k</option>
+        </select>
+      </label>
+      <label class="row">
+        <span>Quality</span>
+        <select id="qualitySelect">
+          <option value="auto">Auto</option>
+          <option value="low">Low</option>
+          <option value="medium">Medium</option>
+          <option value="high">High</option>
+        </select>
+      </label>
+      <p class="note">
+        Spin (Kerr black holes) is not modelled; this is a non-rotating Schwarzschild hole.
+      </p>
+    </aside>
+
+    <nav class="hud hud-controls" aria-label="Simulation controls">
+      <div class="group">
+        <button id="pauseBtn" title="Pause / resume (Space)">Pause</button>
+        <label class="speed">
+          Speed
+          <input id="speedSlider" type="range" min="0.1" max="4" step="0.1" value="1" />
+          <output id="speedValue">1.0×</output>
+        </label>
+      </div>
+      <div class="group">
+        <button id="lensBtn" class="toggle on" title="Gravitational lensing (L)">Lensing</button>
+        <button id="gasBtn" class="toggle on" title="Ray-traced gas disk (G)">Gas disk</button>
+        <button id="bloomBtn" class="toggle on" title="Bloom (B)">Bloom</button>
+        <button id="labelsBtn" class="toggle" title="Labels (H)">Labels</button>
+      </div>
+      <div class="group">
+        <select id="cameraSelect" title="Camera presets (1–5)" aria-label="Camera preset"></select>
+        <button id="resetBtn" title="Reset view (R)">Reset</button>
+      </div>
+      <div class="group">
+        <button id="shotBtn" title="Save screenshot (S)">Screenshot</button>
+        <button id="recBtn" title="Record video (V)">Record</button>
+      </div>
+    </nav>
 
     <div class="hud hud-hint">Drag to orbit · Scroll / pinch to zoom · Right-drag to pan</div>
 
+    <dialog id="infoDialog" class="panel info">
+      <h2>What am I seeing?</h2>
+      <p>
+        A non-rotating (<strong>Schwarzschild</strong>) black hole. Every pixel is ray-traced: light
+        is followed backwards from the camera along its curved path through spacetime.
+      </p>
+      <ul>
+        <li>
+          <strong>Shadow</strong> — the dark disc. Any light ray that comes closer than the
+          <em>photon sphere</em> (1.5 Rs) falls in, so the shadow looks ~2.6× wider than the event
+          horizon itself.
+        </li>
+        <li>
+          <strong>Photon ring</strong> — the thin bright ring at the edge of the shadow: light that
+          circled the hole one or more times before escaping.
+        </li>
+        <li>
+          <strong>Lensed disk</strong> — the arc over the top (and under the bottom) is the
+          <em>far side</em> of the accretion disk, its light bent around the hole toward you.
+        </li>
+        <li>
+          <strong>Doppler beaming</strong> — gas orbits at a large fraction of light speed. The side
+          moving toward you is brighter and bluer; the receding side dimmer and redder.
+        </li>
+        <li>
+          <strong>Colour</strong> — the disk glows as a blackbody: hotter (blue-white) near the
+          inner edge, cooler (orange-red) further out.
+        </li>
+        <li>
+          <strong>ISCO</strong> — the innermost stable circular orbit (3 Rs). Inside it, gas can no
+          longer orbit and plunges in.
+        </li>
+        <li>
+          <strong>Jets</strong> — in the ejection phase, matter is flung out along the poles in
+          narrow, twisting relativistic jets, plus a slower equatorial wind.
+        </li>
+      </ul>
+      <p class="note">
+        Toggle <em>Lensing</em> off to see the same scene without gravity bending light.
+        Simplifications: the lensing of particles is approximated by a plane behind the hole, and
+        particles in front of the hole are not lensed.
+      </p>
+      <h3>Shortcuts</h3>
+      <p class="keys">
+        <kbd>Space</kbd> pause · <kbd>L</kbd> lensing · <kbd>G</kbd> gas disk · <kbd>B</kbd> bloom ·
+        <kbd>H</kbd> labels · <kbd>1</kbd>–<kbd>5</kbd> cameras · <kbd>R</kbd> reset ·
+        <kbd>S</kbd> screenshot · <kbd>V</kbd> record · <kbd>?</kbd> this panel
+      </p>
+      <form method="dialog"><button>Close</button></form>
+    </dialog>
+
     <div id="error" class="error" hidden></div>
 
-    <script type="module" src="js/main.js"></script>
+    <script type="module" src="/src/main.js"></script>
   </body>
 </html>
