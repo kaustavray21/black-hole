@@ -15,8 +15,13 @@ A real-time, ray-traced Schwarzschild black hole in the browser, built with
 - **Blackbody gas disk**: Shakura–Sunyaev temperature profile, relativistic
   Doppler beaming and gravitational redshift.
 - **GPU particles**: 30k–400k particles computed entirely in the vertex shader,
-  running a cycle of disk formation → accretion → **bipolar jets** and an
-  equatorial wind.
+  running a cycle of disk formation → accretion → **bipolar jets** and a
+  **nebula remnant** that lingers, then falls back to rebuild the disk.
+- **Coherent disk rotation**: gas and particles share one rotation law, with a
+  two-armed spiral density wave and orbiting hot spots.
+- **Colour grading**: hue-preserving filmic tone mapping, split toning,
+  vignette, grain and lens aberration, with looks (Cinematic, Gargantua,
+  Natural, Vivid, and a radio-telescope false-colour "EHT" mode) plus exposure.
 - **Controls**: mass, disk temperature, ring tilt, particle count, bloom,
   quality presets (with FPS-based auto quality) and camera presets.
 - **Educational overlay**: labels for the shadow, photon ring, event horizon and
@@ -36,6 +41,7 @@ single-plane approximation, and particles in front of the hole are not lensed.
 | Right-drag     | Pan                                 |
 | Space          | Pause / resume                      |
 | L / G / B / H  | Lensing / gas disk / bloom / labels |
+| C              | Cycle colour look                   |
 | 1–5            | Camera presets                      |
 | R              | Reset camera                        |
 | S / V          | Screenshot / record video           |
@@ -63,7 +69,8 @@ src/
   app.js             renderer, camera, render pipeline, frame loop
   raytraceShader.js  geodesic ray tracer + gas disk + composite
   particleSystem.js  GPU particle cycle (formation, accretion, jets)
-  starfield.js       star cubemap with a Milky Way band
+  starfield.js       star cubemap: Milky Way band, dust lanes, nebulae
+  gradeShader.js     colour grading pass + looks
   annotations.js     SVG labels overlay
   quality.js         quality presets + FPS auto-adjust
   recorder.js        screenshot / video capture

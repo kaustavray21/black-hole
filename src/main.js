@@ -1,5 +1,6 @@
 import "./style.css";
 import { BlackHoleApp, CAMERA_PRESETS } from "./app.js";
+import { LOOKS } from "./gradeShader.js";
 import { VideoRecorder } from "./recorder.js";
 
 const $ = (id) => document.getElementById(id);
@@ -126,6 +127,23 @@ function initUI(app) {
     app.particles.setCount(parseInt(countSelect.value, 10)),
   );
 
+  // Colour grading
+  const lookSelect = $("lookSelect");
+  for (const [key, look] of Object.entries(LOOKS)) lookSelect.add(new Option(look.label, key));
+  lookSelect.value = app.look;
+  lookSelect.addEventListener("change", () => app.setLook(lookSelect.value));
+  const cycleLook = () => {
+    const keys = Object.keys(LOOKS);
+    lookSelect.value = keys[(keys.indexOf(lookSelect.value) + 1) % keys.length];
+    app.setLook(lookSelect.value);
+  };
+  bindSlider(
+    $("exposureSlider"),
+    $("exposureValue"),
+    (v) => `${v >= 0 ? "+" : ""}${v.toFixed(2)} EV`,
+    (v) => app.setExposure(v),
+  );
+
   const qualitySelect = $("qualitySelect");
   qualitySelect.value = "auto";
   qualitySelect.addEventListener("change", () => {
@@ -170,6 +188,7 @@ function initUI(app) {
     else if (k === "b") toggleBloom();
     else if (k === "h") toggleLabels();
     else if (k === "r") resetView();
+    else if (k === "c") cycleLook();
     else if (k === "s") app.requestScreenshot();
     else if (k === "v" && VideoRecorder.supported) toggleRecord();
     else if (k === "?") toggleInfo();

@@ -1,4 +1,4 @@
-import { HASH, BLACKBODY, NOISE } from "./glsl.js";
+import { HASH, BLACKBODY, NOISE, SPIRAL } from "./glsl.js";
 
 /**
  * Full-screen Schwarzschild ray tracer + composite.
@@ -37,6 +37,8 @@ export const RaytraceShader = {
     uStepScale: { value: 0.06 },
     uLensing: { value: 1 },
     uTime: { value: 0 },
+    uScaledTime: { value: 0 },
+    uRMin: { value: 5 },
     uDiskIntensity: { value: 1 },
     uDiskInner: { value: 3 },
     uDiskOuter: { value: 15 },
@@ -66,6 +68,8 @@ export const RaytraceShader = {
     uniform float uStepScale;
     uniform float uLensing;
     uniform float uTime;
+    uniform float uScaledTime;
+    uniform float uRMin;
     uniform float uDiskIntensity;
     uniform float uDiskInner;
     uniform float uDiskOuter;
@@ -76,34 +80,60 @@ export const RaytraceShader = {
     ${HASH}
     ${BLACKBODY}
     ${NOISE}
+    ${SPIRAL}
 
-    float diskNoise(vec2 q, float r) {
-      return fbm(vec3(q * 0.9, r * 0.35));
+    #define PI 3.14159265359
+    #define TAU 6.28318530718
+
+    // Gas texture in the co-rotating frame: long streaks along the orbit
+    // (smooth in angle, fine in radius) mixed with some clumps.
+    float diskTexture(float a, float r, float s) {
+      vec2 c = vec2(cos(a), sin(a));
+      float streak = fbm(vec3(c * 1.6, r * 2.2 + s));
+      float clump = fbm(vec3(c * r * 0.9, r * 0.4 + s + 5.0));
+      return mix(streak, clump, 0.35);
     }
 
     // Emission + opacity of the gas disk at hit point p (Rs units); v = ray direction.
     vec4 shadeDisk(vec3 p, vec3 v) {
       float r = length(p.xz);
+      float rw = r * uRs;
       float phi = atan(p.z, p.x);
-      float omega = sqrt(0.5 / (r * r * r));
+      // Same angular speed as the particles, so gas and particles move as one disk.
+      float om = orbitOmega(rw, uRs);
 
-      // Differential rotation shears the texture; cross-fade two time-shifted
-      // copies so the pattern never shears into thin streaks.
-      float period = 40.0;
-      float t1 = mod(uTime, period);
-      float t2 = mod(uTime + period * 0.5, period);
-      float w = abs(2.0 * t1 / period - 1.0);
-      float a1 = phi - omega * t1 * 3.0;
-      float a2 = phi - omega * t2 * 3.0;
-      float n = mix(diskNoise(vec2(cos(a1), sin(a1)) * r, r), diskNoise(vec2(cos(a2), sin(a2)) * r, r), w);
+      // Differential rotation shears any texture. Two copies, each reset every
+      // P seconds while invisible, are cross-faded with constant variance so the
+      // contrast doesn't pulse.
+      float P = 7.0;
+      float t1 = mod(uScaledTime, P);
+      float t2 = mod(uScaledTime + P * 0.5, P);
+      float w = abs(2.0 * t1 / P - 1.0);
+      float n1 = diskTexture(phi - om * t1, r, 0.0);
+      float n2 = diskTexture(phi - om * t2, r, 17.0);
+      float n = 0.5 + ((1.0 - w) * (n1 - 0.5) + w * (n2 - 0.5)) * inversesqrt((1.0 - w) * (1.0 - w) + w * w);
 
       float edgeIn = smoothstep(uDiskInner, uDiskInner * 1.2, r);
       float edgeOut = 1.0 - smoothstep(uDiskOuter * 0.55, uDiskOuter, r);
-      float dens = edgeIn * edgeOut * clamp(0.15 + 1.25 * (n - 0.25), 0.0, 1.5);
+      float dens = clamp(0.1 + 1.4 * (n - 0.3), 0.0, 1.6);
+      dens *= mix(0.6, 1.45, spiralArms(rw, phi, uScaledTime, uRs, uRMin));
+
+      // A few hot spots orbiting near the ISCO, sheared into short arcs.
+      float hot = 0.0;
+      for (int k = 0; k < 3; k++) {
+        float fk = float(k);
+        float rk = uDiskInner * (1.25 + 0.5 * fk);
+        float ak = fk * 2.1 + orbitOmega(rk * uRs, uRs) * uScaledTime;
+        float da = mod(phi - ak + PI, TAU) - PI;
+        float dr = r - rk;
+        hot += exp(-dr * dr / 0.05 - (da * rk) * (da * rk) / 0.9) * (1.0 - 0.25 * fk);
+      }
+      dens = (dens + hot * 1.2) * edgeIn * edgeOut;
 
       // Shakura–Sunyaev temperature profile with zero-torque inner boundary.
       float x = r / uDiskInner;
       float T = uTmax * 1.5 * pow(x, -0.75) * pow(max(1.0 - inversesqrt(x), 0.0), 0.25);
+      T *= 1.0 + 0.4 * hot;
 
       // Keplerian orbit in Schwarzschild: v = sqrt(M / (r - 2M)), M = 0.5.
       vec3 orbit = normalize(vec3(-p.z, 0.0, p.x));

@@ -47,6 +47,15 @@
     <aside id="settings" class="panel settings" hidden>
       <h2>Settings</h2>
       <label class="row">
+        <span>Look</span>
+        <select id="lookSelect" aria-label="Colour grading look"></select>
+      </label>
+      <label class="row">
+        <span>Exposure</span>
+        <input id="exposureSlider" type="range" min="-2" max="2" step="0.05" value="0" />
+        <output id="exposureValue">+0.00 EV</output>
+      </label>
+      <label class="row">
         <span>Mass</span>
         <input id="massSlider" type="range" min="0.5" max="2" step="0.05" value="1" />
         <output id="massValue">1.00 M</output>
@@ -150,7 +159,19 @@
         </li>
         <li>
           <strong>Jets</strong> — in the ejection phase, matter is flung out along the poles in
-          narrow, twisting relativistic jets, plus a slower equatorial wind.
+          narrow, twisting relativistic jets.
+        </li>
+        <li>
+          <strong>Nebula remnant</strong> — the rest of the gas expands into a clumpy shell that
+          slows down and cools from a white-hot flash into emission-line colours: teal
+          <em>[O III]</em> inside, red <em>H-alpha</em> at the edges, orange <em>[S II]</em> and
+          violet knots. It lingers while the next disk forms, then falls back in and spirals into
+          it.
+        </li>
+        <li>
+          <strong>Spiral arms &amp; hot spots</strong> — a two-armed density wave rotates through
+          the disk, and bright clumps orbit near the ISCO, so you can see the rotation (inner gas
+          orbits faster than outer gas).
         </li>
       </ul>
       <p class="note">
@@ -161,8 +182,8 @@
       <h3>Shortcuts</h3>
       <p class="keys">
         <kbd>Space</kbd> pause · <kbd>L</kbd> lensing · <kbd>G</kbd> gas disk · <kbd>B</kbd> bloom ·
-        <kbd>H</kbd> labels · <kbd>1</kbd>–<kbd>5</kbd> cameras · <kbd>R</kbd> reset ·
-        <kbd>S</kbd> screenshot · <kbd>V</kbd> record · <kbd>?</kbd> this panel
+        <kbd>H</kbd> labels · <kbd>C</kbd> colour look · <kbd>1</kbd>–<kbd>5</kbd> cameras ·
+        <kbd>R</kbd> reset · <kbd>S</kbd> screenshot · <kbd>V</kbd> record · <kbd>?</kbd> this panel
       </p>
       <form method="dialog"><button>Close</button></form>
     </dialog>

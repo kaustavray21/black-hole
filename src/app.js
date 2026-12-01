@@ -6,6 +6,7 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { ParticleSystem } from "./particleSystem.js";
 import { RaytraceShader } from "./raytraceShader.js";
+import { GradeShader, LOOKS } from "./gradeShader.js";
 import { createStarCubemap } from "./starfield.js";
 import { Annotations } from "./annotations.js";
 import { FpsMonitor, QUALITY_PRESETS, presetPixelRatio } from "./quality.js";
@@ -68,8 +69,8 @@ export class BlackHoleApp {
       antialias: false,
       powerPreference: "high-performance",
     });
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.0;
+    // Tone mapping happens in the grading pass; OutputPass only converts to sRGB.
+    this.renderer.toneMapping = THREE.NoToneMapping;
   }
 
   _initScene(particleCount) {
@@ -120,7 +121,11 @@ export class BlackHoleApp {
       0.35,
     );
     this.composer.addPass(this.bloomPass);
+    this.gradePass = new ShaderPass(GradeShader);
+    this.composer.addPass(this.gradePass);
     this.composer.addPass(new OutputPass());
+    this.exposureOffset = 0;
+    this.setLook("cinematic");
   }
 
   // ---- settings -------------------------------------------------------------
@@ -140,6 +145,30 @@ export class BlackHoleApp {
     this.mass = mass;
     this.particles.setMass(this.rs);
     this.controls.minDistance = Math.max(14, 9 * this.rs);
+  }
+
+  setLook(name) {
+    const look = LOOKS[name];
+    if (!look) return;
+    this.look = name;
+    const u = this.gradePass.uniforms;
+    u.uExposure.value = look.exposure + this.exposureOffset;
+    u.uWhiteBalance.value = look.whiteBalance;
+    u.uHuePreserve.value = look.huePreserve;
+    u.uContrast.value = look.contrast;
+    u.uSaturation.value = look.saturation;
+    u.uVibrance.value = look.vibrance;
+    u.uShadowTint.value = look.shadowTint;
+    u.uHighlightTint.value = look.highlightTint;
+    u.uVignette.value = look.vignette;
+    u.uGrain.value = look.grain;
+    u.uAberration.value = look.aberration;
+    u.uFalseColor.value = look.falseColor;
+  }
+
+  setExposure(stops) {
+    this.exposureOffset = stops;
+    this.gradePass.uniforms.uExposure.value = LOOKS[this.look].exposure + stops;
   }
 
   setLensing(on) {
@@ -219,6 +248,10 @@ export class BlackHoleApp {
     u.uRs.value = rs;
     u.uBound.value = Math.max(60 / rs, 30);
     u.uTime.value = this.simTime;
+    u.uScaledTime.value = this.particles.material.uniforms.uScaledTime.value;
+    u.uRMin.value = this.particles.material.uniforms.uRMin.value;
+    this.gradePass.uniforms.uTime.value = performance.now() / 1000;
+    this.gradePass.uniforms.uAspect.value = cam.aspect;
     u.uTmax.value = this.particles.material.uniforms.uTmax.value;
     u.uDiskInner.value = 3;
     u.uDiskOuter.value = ((this.particles.material.uniforms.uRMin.value + 21.85) / rs) * gas.outer;

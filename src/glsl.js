@@ -58,3 +58,18 @@ export const NOISE = /* glsl */ `
     return s;
   }
 `;
+
+// Shared disk kinematics, so particles and the ray-traced gas rotate together.
+// r in world units; rs = Schwarzschild radius (world units).
+export const SPIRAL = /* glsl */ `
+  float orbitOmega(float r, float rs) {
+    return 5.0 * inversesqrt(max(r, 0.5)) * sqrt(rs / 1.6);
+  }
+  // Two-armed logarithmic spiral density wave (pitch ~18°) with a rigid pattern
+  // speed equal to the orbital speed at ~2.2 inner radii (co-rotation radius).
+  float spiralArms(float r, float ang, float t, float rs, float rmin) {
+    float patternSpeed = orbitOmega(rmin * 2.2, rs);
+    float phase = 2.0 * (ang - patternSpeed * t) + 6.0 * log(max(r, 1e-3) / rmin);
+    return pow(0.5 + 0.5 * cos(phase), 2.5);
+  }
+`;

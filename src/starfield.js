@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { HASH, NOISE } from "./glsl.js";
 
 /**
  * Builds a static star cubemap once: random field + a Milky Way-like band.
@@ -97,10 +98,24 @@ export function createStarCubemap(renderer, { count = 14000, size = 1024 } = {})
     fragmentShader: /* glsl */ `
       uniform vec3 uNormal;
       varying vec3 vDir;
+      ${HASH}
+      ${NOISE}
       void main() {
-        float d = abs(dot(normalize(vDir), uNormal));
-        float g = exp(-d * d / 0.012) * 0.01;
-        gl_FragColor = vec4(vec3(0.85, 0.8, 1.0) * g, 1.0);
+        vec3 dir = normalize(vDir);
+        float d = dot(dir, uNormal);
+        // Milky Way band with dust lanes cutting through it.
+        float band = exp(-d * d / 0.012);
+        float dust = smoothstep(0.42, 0.7, fbm(dir * 9.0 + 3.0));
+        vec3 col = vec3(0.85, 0.8, 1.0) * band * 0.012 * (1.0 - 0.75 * dust);
+        // Faint emission / reflection nebulae, concentrated near the band.
+        float cloud = fbm(dir * 3.2);
+        float detail = fbm(dir * 11.0 + 7.0);
+        float neb = smoothstep(0.5, 0.85, cloud) * (0.55 + 0.45 * detail);
+        neb *= 0.35 + 0.65 * exp(-d * d / 0.08);
+        float hue = fbm(dir * 1.7 + 11.0);
+        vec3 nebCol = mix(vec3(0.9, 0.18, 0.32), vec3(0.15, 0.45, 0.95), smoothstep(0.35, 0.65, hue));
+        col += nebCol * neb * 0.022;
+        gl_FragColor = vec4(col, 1.0);
       }
     `,
     side: THREE.BackSide,
