@@ -17,6 +17,11 @@ A real-time, ray-traced Schwarzschild black hole in the browser, built with
 - **GPU particles**: 30k–400k particles computed entirely in the vertex shader,
   running a cycle of disk formation → accretion → **bipolar jets** and a
   **nebula remnant** that lingers, then falls back to rebuild the disk.
+- **Volumetric nebula**: the remnant is ray-marched through a baked 3D noise
+  texture (domain-warped, ridged filaments, dust lanes) along the bent light
+  rays, so the gas is lensed like everything else.
+- **Two gas rings**: the main disk and the tilted ring are both ray-traced gas,
+  with particles adding detail.
 - **Coherent disk rotation**: gas and particles share one rotation law, with a
   two-armed spiral density wave and orbiting hot spots.
 - **Colour grading**: hue-preserving filmic tone mapping, split toning,
@@ -74,5 +79,6 @@ src/
   annotations.js     SVG labels overlay
   quality.js         quality presets + FPS auto-adjust
   recorder.js        screenshot / video capture
-  glsl.js            shared GLSL (hash, noise, blackbody)
+  glsl.js            shared GLSL (hash, noise, blackbody, disk kinematics)
+  noiseTexture.js    baked tileable 3D noise for the volumetric nebula
 ```

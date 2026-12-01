@@ -90,6 +90,30 @@ export class ParticleSystem {
     return { intensity: 0, outer: 1 };
   }
 
+  /** Parameters for the ray-marched nebula remnant (null when there is none). */
+  get nebula() {
+    let te;
+    let seed;
+    if (this.state === "EXPLODING") {
+      te = this._elapsed;
+      seed = this.cycle;
+    } else if (this.state === "INITIALIZING" && this.cycle > 0) {
+      te = DURATIONS.EXPLODING + this._elapsed;
+      seed = this.cycle - 1;
+    } else {
+      return null;
+    }
+    const rmax = 30;
+    return {
+      time: te,
+      seed: (seed % 97) + 1,
+      radius: Math.max(0.5, rmax * (1 - Math.exp(-te / 2.6))),
+      heat: Math.exp(-te / 1.1),
+      intensity:
+        THREE.MathUtils.smoothstep(te, 0, 0.4) * (1 - THREE.MathUtils.smoothstep(te, 12, 36)),
+    };
+  }
+
   setCount(count) {
     this.count = count;
     if (this.points) {
@@ -275,10 +299,11 @@ const VERTEX_SHADER = /* glsl */ `
     col = mix(em * 1.7, blackbody(uTmax * 1.8) * 2.2, heat) * uLum;
 
     // Points grow softer as the gas thins; brightness spreads accordingly.
-    // Gas puffs up into large soft sprites as it thins; total light stays similar.
-    sizeMul = 1.5 + 7.5 * smoothstep(0.0, 8.0, t);
-    alpha = launched * (1.0 - smoothstep(10.0, 34.0, t)) * 3.2 / pow(sizeMul, 1.5);
-    gSoft = smoothstep(0.0, 3.0, t);
+    // The gas itself is ray-marched as a volume; particles are only faint
+    // embers/dust inside it (bright during the initial flash).
+    sizeMul = 1.0;
+    alpha = launched * (1.0 - smoothstep(8.0, 30.0, t)) * (0.07 + 1.3 * heat);
+    gSoft = 0.0;
     return pos;
   }
 
@@ -289,12 +314,14 @@ const VERTEX_SHADER = /* glsl */ `
     bool mainPlane = h1.x < 0.5;
     float tilt = mainPlane ? 0.0 : uTilt2;
     float span = mainPlane ? 21.85 : 19.0;
-    float r0 = uRMin + h1.y * span;
+    // Uniform radii plus a sparse tail, so the disk thins out instead of ending at a hard rim.
+    float r0 = uRMin + h1.y * span + pow(h1.w, 6.0) * 7.0;
     float ang0 = h1.z * TAU;
     float spiralNoise = (h1.w - 0.5) * 2.5;
     float yOff = (h2.x - 0.5) * (mainPlane ? 1.0 : 0.5);
     float nr = h1.y * span / 21.85;
     float omega = orbitOmega(r0, uRs);
+    float edgeFade = 1.0 - 0.8 * smoothstep(0.6, 1.0, h1.y) - 0.15 * step(0.85, pow(h1.w, 6.0) * 7.0);
 
     vec3 pos;
     vec3 col = vec3(0.0);
@@ -375,6 +402,7 @@ const VERTEX_SHADER = /* glsl */ `
       float arm = spiralArms(r, orbitAng, uScaledTime, uRs, uRMin);
       diskCol *= mix(0.55, 1.6, arm);
       col = mix(col, diskCol, diskWeight);
+      alpha *= mix(1.0, edgeFade, diskWeight);
     }
 
     // Split into behind / in-front of the hole's depth plane for the lensing composite.

@@ -8,6 +8,7 @@ import { ParticleSystem } from "./particleSystem.js";
 import { RaytraceShader } from "./raytraceShader.js";
 import { GradeShader, LOOKS } from "./gradeShader.js";
 import { createStarCubemap } from "./starfield.js";
+import { createNoiseTexture } from "./noiseTexture.js";
 import { Annotations } from "./annotations.js";
 import { FpsMonitor, QUALITY_PRESETS, presetPixelRatio } from "./quality.js";
 import { saveScreenshot, VideoRecorder } from "./recorder.js";
@@ -107,6 +108,7 @@ export class BlackHoleApp {
     u.tBack.value = this.rtBack.texture;
     u.tFront.value = this.rtFront.texture;
     u.uStars.value = this.starCube;
+    u.uNoise.value = createNoiseTexture();
     u.uCamPos.value = new THREE.Vector3();
     u.uCamWorld.value = new THREE.Matrix4();
     u.uInvProj.value = new THREE.Matrix4();
@@ -256,6 +258,17 @@ export class BlackHoleApp {
     u.uDiskInner.value = 3;
     u.uDiskOuter.value = ((this.particles.material.uniforms.uRMin.value + 21.85) / rs) * gas.outer;
     u.uDiskIntensity.value = this.gasEnabled ? gas.intensity : 0;
+    const pu = this.particles.material.uniforms;
+    u.uTilt2.value = pu.uTilt2.value;
+    u.uDiskOuter2.value = ((pu.uRMin.value + 19) / rs) * gas.outer;
+    const neb = this.particles.nebula;
+    u.uNebIntensity.value = neb && this.gasEnabled ? neb.intensity : 0;
+    if (neb) {
+      u.uNebRadius.value = neb.radius;
+      u.uNebTime.value = neb.time;
+      u.uNebSeed.value = neb.seed;
+      u.uNebHeat.value = neb.heat;
+    }
 
     this.particles.material.uniforms.uBhViewZ.value = bhViewZ;
   }
