@@ -8,6 +8,9 @@ export const PHASE_LABELS = {
   EXPLODING: "Jets & ejection",
 };
 
+// Nebula expansion: R(t) = NEB_RMAX (1 - e^(-t/2.6)) + NEB_DRIFT t (world units).
+const NEB_RMAX = 30;
+const NEB_DRIFT = 1.6;
 const DURATIONS = { INITIALIZING: 25, CONVERGING: 30, EXPLODING: 12 };
 const BASE_COUNT = 30000;
 
@@ -45,7 +48,7 @@ export class ParticleSystem {
         uTilt2: { value: tilt2 },
         uTmax: { value: 9000 },
         uLum: { value: 0.5 },
-        uJetFraction: { value: 0.3 },
+        uJetFraction: { value: 0.12 },
         uInitDur: { value: DURATIONS.INITIALIZING },
         uConvDur: { value: DURATIONS.CONVERGING },
         uExpDur: { value: DURATIONS.EXPLODING },
@@ -82,9 +85,21 @@ export class ParticleSystem {
       return { intensity: THREE.MathUtils.smoothstep(p, 0.25, 1.0), outer: 1 };
     }
     if (this.state === "CONVERGING") {
+      // Track the outermost infalling particles exactly (same formula as the
+      // vertex shader), so the gas never lags behind or runs ahead of them.
+      const rmin = this.material.uniforms.uRMin.value;
+      const full = rmin + 21.85;
+      const el = this._elapsed;
+      let outer = 0;
+      for (let i = 0; i <= 24; i++) {
+        const nr = i / 24;
+        const delay = nr * 6;
+        const pp = THREE.MathUtils.clamp((el - delay) / (DURATIONS.CONVERGING - delay), 0, 1);
+        outer = Math.max(outer, ((rmin + nr * 21.85) * (1 - pp * pp)) / full);
+      }
       return {
-        intensity: 1 - THREE.MathUtils.smoothstep(p, 0.7, 1.0),
-        outer: 1 - 0.75 * THREE.MathUtils.smoothstep(p, 0.15, 0.95),
+        intensity: 1 - THREE.MathUtils.smoothstep(p, 0.88, 1.0),
+        outer: Math.max(outer * 1.08, 0.2),
       };
     }
     return { intensity: 0, outer: 1 };
@@ -103,14 +118,20 @@ export class ParticleSystem {
     } else {
       return null;
     }
-    const rmax = 30;
+    // Blast wave decelerates, then the shell keeps coasting outward and thins
+    // out (dilution ~ 1/R^2) until it dissolves into the dark.
+    const radius = Math.max(0.5, NEB_RMAX * (1 - Math.exp(-te / 2.6)) + NEB_DRIFT * te);
+    const dilution = Math.min(1, (NEB_RMAX / radius) ** 2.2);
     return {
       time: te,
       seed: (seed % 97) + 1,
-      radius: Math.max(0.5, rmax * (1 - Math.exp(-te / 2.6))),
+      radius,
       heat: Math.exp(-te / 1.1),
+      spread: THREE.MathUtils.smoothstep(te, 6, 30),
       intensity:
-        THREE.MathUtils.smoothstep(te, 0, 0.4) * (1 - THREE.MathUtils.smoothstep(te, 12, 36)),
+        THREE.MathUtils.smoothstep(te, 0, 0.4) *
+        (1 - THREE.MathUtils.smoothstep(te, 12, 34)) *
+        dilution,
     };
   }
 
@@ -260,20 +281,20 @@ const VERTEX_SHADER = /* glsl */ `
       return dir * speed * pow(p, 0.85);
     }
 
-    // Nebula: 65% of the gas clumps into ~28 knots/filaments, the rest is a diffuse shell.
-    float knot = floor(h3.x * 28.0);
+    // Everything else bursts out in every direction: 55% in ~40 clumps that
+    // become filaments, the rest a diffuse spray. No preferred plane.
+    float knot = floor(h3.x * 40.0);
     vec4 hk = hash44(vec4(knot * 1.37 + 0.5, c * 3.1 + 7.0, 3.7, 9.1));
-    bool inKnot = h2.z < 0.65;
+    bool inKnot = h2.z < 0.55;
     vec3 rdir = sphereDir(h3.zw);
-    vec3 dir = inKnot ? normalize(sphereDir(hk.xy) + rdir * (0.18 + 0.3 * h2.w)) : rdir;
+    vec3 dir = inKnot ? normalize(sphereDir(hk.xy) + rdir * (0.2 + 0.35 * h2.w)) : rdir;
 
-    // Depth within a thick shell, with per-particle jitter so there's no crisp limb.
-    float f = inKnot ? mix(0.6, 1.0, h2.w) : mix(0.3, 1.0, h2.w);
+    // Speed spread: fast particles outrun the shell and fade into the dark.
+    float f = inKnot ? mix(0.55, 1.05, h2.w) : mix(0.2, 1.35, h2.w * h2.w + 0.2 * h2.w);
     f *= mix(0.85, 1.15, fract(h3.y * 7.31));
-    float rmax = mix(20.0, 34.0, hk.z) * f; // stays inside the default camera distance
-    float R = rmax * (1.0 - exp(-t / 2.6));
+    float R = f * (${NEB_RMAX.toFixed(1)} * (1.0 - exp(-t / 2.6)) + ${NEB_DRIFT.toFixed(2)} * t);
 
-    // Low-frequency turbulence so the shell breaks into filaments, slowly evolving.
+    // Low-frequency turbulence so the burst breaks into filaments, slowly evolving.
     vec3 q = dir * 2.4 + hk.w * 6.0;
     float tt = t * 0.06;
     vec3 turb = vec3(
@@ -281,8 +302,7 @@ const VERTEX_SHADER = /* glsl */ `
       sin(q.z * 2.7 + q.x * 2.3 + 1.3 - tt),
       sin(q.x * 3.3 + q.y * 1.9 + 2.1 + tt)
     );
-    vec3 pos = dir * R + turb * R * 0.13;
-    pos.y *= 0.6; // flattened along the spin axis, like most real remnants
+    vec3 pos = dir * R + turb * R * 0.12;
     // The remnant slowly rotates with the angular momentum it carried out.
     float spin = 0.25 * (1.0 - exp(-t / 6.0));
     pos.xz = mat2(cos(spin), sin(spin), -sin(spin), cos(spin)) * pos.xz;
@@ -301,9 +321,12 @@ const VERTEX_SHADER = /* glsl */ `
     // Points grow softer as the gas thins; brightness spreads accordingly.
     // The gas itself is ray-marched as a volume; particles are only faint
     // embers/dust inside it (bright during the initial flash).
-    sizeMul = 1.0;
-    alpha = launched * (1.0 - smoothstep(8.0, 30.0, t)) * (0.07 + 1.3 * heat);
-    gSoft = 0.0;
+    // Bright debris while the blast is fresh, thinning to faint embers as it
+    // spreads; the fastest (outermost) ones dim first, dissolving into the dark.
+    float thin = 1.0 - smoothstep(0.6, 1.4, f) * smoothstep(2.0, 12.0, t);
+    sizeMul = 1.0 + 0.6 * heat;
+    alpha = launched * (1.0 - smoothstep(10.0, 32.0, t)) * (0.12 + 0.5 * exp(-t / 5.0) + 1.3 * heat) * thin;
+    gSoft = 0.5;
     return pos;
   }
 
@@ -376,6 +399,11 @@ const VERTEX_SHADER = /* glsl */ `
       orbitAng = ang0 + uScaledTime * omega + TAU * e;
       float r = r0 * (1.0 - e);
       pos = tiltX(vec3(r * cos(orbitAng), yOff * (1.0 - e), r * sin(orbitAng)), tilt);
+      // As the disk is torn inward the particles smear into softer, gas-like streaks.
+      float smear = smoothstep(0.05, 0.6, e);
+      gSoft = 0.85 * smear;
+      sizeMul = 1.0 + 0.5 * smear;
+      alpha = 1.0 - 0.35 * smear;
     } else {
       pos = ejecta(uCycle, uElapsed, col, alpha, sizeMul);
       orbiting = false;
@@ -396,7 +424,7 @@ const VERTEX_SHADER = /* glsl */ `
       float T = uTmax * pow(max(r, uRMin * 0.5) / uRMin, -0.75);
       float Tobs = T * g;
       vec3 diskCol = blackbody(Tobs) * uLum * clamp(pow(Tobs / uTmax, 0.8), 0.06, 2.5)
-        * clamp(g * g * g, 0.25, 3.0);
+        * clamp(g * g, 0.45, 2.2);
       // Two-armed spiral density wave rotating rigidly at its own pattern speed:
       // gas brightens as it passes through an arm, so the rotation reads clearly.
       float arm = spiralArms(r, orbitAng, uScaledTime, uRs, uRMin);

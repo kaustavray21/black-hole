@@ -248,7 +248,6 @@ export class BlackHoleApp {
     u.uCamForward.value.copy(this._fwd);
     u.uPlaneDepth.value = -bhViewZ + PARTICLE_PLANE_OFFSET;
     u.uRs.value = rs;
-    u.uBound.value = Math.max(60 / rs, 30);
     u.uTime.value = this.simTime;
     u.uScaledTime.value = this.particles.material.uniforms.uScaledTime.value;
     u.uRMin.value = this.particles.material.uniforms.uRMin.value;
@@ -268,7 +267,11 @@ export class BlackHoleApp {
       u.uNebTime.value = neb.time;
       u.uNebSeed.value = neb.seed;
       u.uNebHeat.value = neb.heat;
+      u.uNebSpread.value = neb.spread;
     }
+    // Ray-march out far enough to cover the expanding nebula.
+    const nebR = neb && this.gasEnabled ? neb.radius * (1.7 + 0.5 * neb.spread) : 0;
+    u.uBound.value = Math.max(60 / rs, 30, nebR / rs);
 
     this.particles.material.uniforms.uBhViewZ.value = bhViewZ;
   }

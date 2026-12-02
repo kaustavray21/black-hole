@@ -52,6 +52,7 @@ export const RaytraceShader = {
     uNebTime: { value: 0 },
     uNebSeed: { value: 0 },
     uNebHeat: { value: 0 },
+    uNebSpread: { value: 0 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -91,6 +92,7 @@ export const RaytraceShader = {
     uniform float uNebTime;
     uniform float uNebSeed;
     uniform float uNebHeat;
+    uniform float uNebSpread;
     varying vec2 vUv;
 
     ${HASH}
@@ -130,7 +132,7 @@ export const RaytraceShader = {
       float n = 0.5 + ((1.0 - w) * (n1 - 0.5) + w * (n2 - 0.5)) * inversesqrt((1.0 - w) * (1.0 - w) + w * w);
 
       float edgeIn = smoothstep(uDiskInner, uDiskInner * 1.2, r);
-      float edgeOut = 1.0 - smoothstep(outer * 0.5, outer, r);
+      float edgeOut = 1.0 - smoothstep(outer * 0.65, outer, r);
       float dens = clamp(0.1 + 1.4 * (n - 0.3), 0.0, 1.6);
       dens *= mix(0.6, 1.45, spiralArms(rw, phi, uScaledTime, uRs, uRMin));
 
@@ -153,14 +155,14 @@ export const RaytraceShader = {
 
       // Keplerian orbit in Schwarzschild: v = sqrt(M / (r - 2M)), M = 0.5.
       vec3 orbit = normalize(vec3(-p.z, 0.0, p.x));
-      float beta = min(sqrt(0.5 / max(r - 1.0, 0.1)), 0.8);
+      float beta = min(sqrt(0.5 / max(r - 1.0, 0.1)), 0.6);
       float gamma = inversesqrt(1.0 - beta * beta);
       float cosT = dot(orbit, -normalize(v));
       float delta = 1.0 / (gamma * (1.0 - beta * cosT));
       float g = delta * sqrt(max(1.0 - 1.5 / r, 0.01));
 
       float Tobs = T * g;
-      vec3 col = blackbody(Tobs) * pow(g, 3.0) * clamp(T / uTmax, 0.0, 2.5) * 0.85;
+      vec3 col = blackbody(Tobs) * clamp(pow(g, 2.5), 0.3, 3.0) * clamp(T / uTmax, 0.0, 2.5) * 0.85;
       float alpha = clamp(dens * 0.85, 0.0, 0.92) * uDiskIntensity;
       return vec4(col * dens * uDiskIntensity, alpha);
     }
@@ -171,8 +173,9 @@ export const RaytraceShader = {
     // ridged so the gas forms flowing filaments / waves rather than blobs.
     vec4 nebulaSample(vec3 pw) {
       vec3 q = pw / uNebRadius;
-      float s = length(q * vec3(1.0, 1.0 / 0.62, 1.0)); // flattened along the spin axis
-      if (s > 1.45) return vec4(0.0);
+      float s = length(q * vec3(1.0, 1.0 / 0.85, 1.0)); // only slightly flattened
+      float outerEdge = 1.25 + 0.5 * uNebSpread; // edge softens as the shell spreads out
+      if (s > outerEdge + 0.35) return vec4(0.0);
 
       // Slow swirl of the whole remnant.
       float sw = uNebTime * 0.012 + s * 0.6;
@@ -195,7 +198,9 @@ export const RaytraceShader = {
 
       // Thick, ragged shell.
       float edge = s + (n.g - 0.5) * 0.55;
-      float shell = smoothstep(0.15, 0.7, edge) * (1.0 - smoothstep(0.8, 1.25, edge));
+      float shell = smoothstep(0.15, 0.7, edge) * (1.0 - smoothstep(0.75, outerEdge, edge));
+      // Outskirts break up into wisps that fade away into the dark.
+      shell *= mix(1.0, smoothstep(0.35, 0.75, n.r), smoothstep(0.85, outerEdge, edge));
       float dens = shell * (0.22 * cloud * cloud + 1.3 * ridge * sheet) * (0.3 + 1.2 * n.g);
 
       // Emission lines: [O III] teal inside, H-alpha red outside, [S II] orange
@@ -264,8 +269,8 @@ export const RaytraceShader = {
 
           float dt = clamp(uStepScale * r * r * 0.5, 0.01, 1.5);
           dt = min(dt, uStepScale * r * 1.5);
-          bool inNebula = uNebIntensity > 0.001 && r * uRs < uNebRadius * 1.5;
-          if (inNebula) dt = min(dt, uNebRadius * 0.038 / uRs);
+          bool inNebula = uNebIntensity > 0.001 && r * uRs < uNebRadius * (1.6 + 0.5 * uNebSpread);
+          if (inNebula) dt = min(dt, uNebRadius * (0.038 + 0.02 * uNebSpread) / uRs);
           vec3 acc = -1.5 * h2 * pos / pow(r, 5.0) * uLensing;
           vec3 nvel = vel + acc * dt;
           vec3 npos = pos + nvel * dt;

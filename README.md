@@ -15,8 +15,9 @@ A real-time, ray-traced Schwarzschild black hole in the browser, built with
 - **Blackbody gas disk**: Shakura–Sunyaev temperature profile, relativistic
   Doppler beaming and gravitational redshift.
 - **GPU particles**: 30k–400k particles computed entirely in the vertex shader,
-  running a cycle of disk formation → accretion → **bipolar jets** and a
-  **nebula remnant** that lingers, then falls back to rebuild the disk.
+  running a cycle of disk formation → accretion → an **all-direction burst** with bipolar
+  jets → a **nebula remnant** that expands and dissolves into the dark while
+  matter falls back to rebuild the disk.
 - **Volumetric nebula**: the remnant is ray-marched through a baked 3D noise
   texture (domain-warped, ridged filaments, dust lanes) along the bent light
   rays, so the gas is lensed like everything else.
